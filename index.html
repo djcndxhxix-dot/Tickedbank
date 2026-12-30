@@ -25,19 +25,6 @@
       --shadow:0 18px 40px rgba(0,0,0,.35);
     }
 
-    [data-theme="light"] {
-      --bg:#f2f4f8;
-      --surface:#fff;
-      --surface-2:#eef1f6;
-      --text:#14161c;
-      --muted:#5d6475;
-      --border:rgba(20,22,28,.1);
-      --accent:#14161c;
-      --accent-ink:#ffdd2d;
-      --card-grad:linear-gradient(135deg,#1b1e28 0%,#2d3344 55%,#3c3312 100%);
-      --shadow:0 14px 30px rgba(20,22,28,.08);
-    }
-
     * { box-sizing:border-box; }
 
     body {
@@ -65,16 +52,7 @@
     .topbar {
       display:flex;
       align-items:center;
-      justify-content:space-between;
-      gap:8px;
-    }
-
-    .brand-wrap {
-      display:flex;
-      align-items:center;
-      gap:8px;
-      flex-wrap:wrap;
-      min-width:0;
+      justify-content:flex-start;
     }
 
     .brand {
@@ -83,66 +61,108 @@
       font-size:18px;
     }
 
-    .sync-badge {
-      font-size:11px;
-      padding:3px 8px;
-      border-radius:999px;
-      background:var(--surface);
-      border:1px solid var(--border);
-      color:var(--muted);
-      max-width:160px;
-      overflow:hidden;
-      text-overflow:ellipsis;
-      white-space:nowrap;
-    }
-
-    .sync-badge.online { color:var(--positive); }
-    .sync-badge.offline { color:var(--negative); }
-
-    .icon-btn {
-      border:1px solid var(--border);
-      background:var(--surface);
-      color:var(--text);
-      border-radius:12px;
-      padding:8px 12px;
-      font-size:13px;
-      cursor:pointer;
-    }
-
     .card {
+      position:relative;
+      isolation:isolate;
+      overflow:hidden;
       background:var(--card-grad);
-      color:white;
+      color:#fff;
       border-radius:24px;
       padding:22px;
+      min-height:210px;
       box-shadow:var(--shadow);
       border:1px solid rgba(255,255,255,.12);
       display:flex;
       flex-direction:column;
-      gap:20px;
+      justify-content:space-between;
+      gap:25px;
     }
 
-    .card-top,.card-bottom {
+    .card-image {
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      object-fit:cover;
+      z-index:-2;
+      display:none;
+    }
+
+    .card.has-image .card-image {
+      display:block;
+    }
+
+    .card.has-image::after {
+      content:"";
+      position:absolute;
+      inset:0;
+      background:linear-gradient(
+        110deg,
+        rgba(0,0,0,.78),
+        rgba(0,0,0,.38) 65%,
+        rgba(0,0,0,.55)
+      );
+      z-index:-1;
+    }
+
+    .card-top {
       display:flex;
       justify-content:space-between;
       align-items:center;
-      gap:8px;
-      font-size:13px;
-      opacity:.9;
+      font-size:14px;
+      font-weight:700;
+      overflow-wrap:anywhere;
     }
 
     .balance-label {
       font-size:12px;
       text-transform:uppercase;
       letter-spacing:.08em;
-      opacity:.72;
+      opacity:.8;
     }
 
     .balance {
       font-size:42px;
       font-weight:800;
-      line-height:1.05;
-      margin-top:4px;
+      line-height:1.1;
+      margin-top:5px;
       overflow-wrap:anywhere;
+    }
+
+    .card-bottom {
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:8px;
+      font-size:12px;
+      opacity:.85;
+    }
+
+    .card-controls {
+      display:flex;
+      gap:8px;
+    }
+
+    .photo-btn {
+      flex:1;
+      border:1px solid var(--border);
+      background:var(--surface);
+      color:var(--text);
+      border-radius:13px;
+      padding:11px;
+      font-size:13px;
+      font-weight:600;
+      cursor:pointer;
+    }
+
+    .photo-btn.remove {
+      flex:0 0 auto;
+      color:var(--negative);
+    }
+
+    .photo-btn:disabled {
+      opacity:.5;
+      cursor:not-allowed;
     }
 
     .actions {
@@ -158,11 +178,6 @@
       font-size:15px;
       font-weight:700;
       cursor:pointer;
-    }
-
-    .btn:disabled {
-      opacity:.55;
-      cursor:not-allowed;
     }
 
     .btn-primary {
@@ -227,6 +242,7 @@
     }
 
     .tx-info { min-width:0; }
+
     .tx-title {
       font-weight:600;
       font-size:14px;
@@ -289,15 +305,18 @@
       outline:none;
     }
 
-    .field input:focus,.field select:focus {
-      border-color:var(--accent);
-    }
-
     .dialog-actions {
       display:flex;
       justify-content:flex-end;
       gap:8px;
       margin-top:14px;
+    }
+
+    .empty {
+      text-align:center;
+      padding:12px;
+      color:var(--muted);
+      font-size:13px;
     }
 
     .toast {
@@ -324,12 +343,7 @@
       transform:translateX(-50%) translateY(0);
     }
 
-    .empty {
-      text-align:center;
-      padding:12px;
-      color:var(--muted);
-      font-size:13px;
-    }
+    #photoInput { display:none; }
   </style>
 </head>
 
@@ -337,21 +351,14 @@
 <main class="app">
 
   <header class="topbar">
-    <div class="brand-wrap">
-      <div class="brand">TICKET BANK</div>
-      <span class="sync-badge" id="syncBadge">Локально</span>
-    </div>
-
-    <div style="display:flex;gap:8px">
-      <button class="icon-btn" id="retrySyncBtn" type="button" title="Повторить синхронизацию">↻</button>
-      <button class="icon-btn" id="themeBtn" type="button">Тема</button>
-    </div>
+    <div class="brand">TICKET BANK</div>
   </header>
 
-  <section class="card">
+  <section class="card" id="bankCard">
+    <img class="card-image" id="cardImage" alt="Изображение банковской карточки">
+
     <div class="card-top">
-      <span id="accountLabel">TG ACCOUNT</span>
-      <span id="userIdBadge">ID: ...</span>
+      <span id="accountLabel">Пользователь</span>
     </div>
 
     <div>
@@ -360,14 +367,33 @@
     </div>
 
     <div class="card-bottom">
-      <span id="userName">Загрузка...</span>
-      <span>•••• 2026</span>
+      <span>TICKET BANK</span>
+      <span>Моя карточка</span>
     </div>
   </section>
 
+  <div class="card-controls">
+    <button class="photo-btn" id="changePhotoBtn" type="button">
+      Изменить фото
+    </button>
+    <button class="photo-btn remove" id="removePhotoBtn" type="button" hidden>
+      Удалить
+    </button>
+  </div>
+
+  <input
+    type="file"
+    id="photoInput"
+    accept="image/jpeg,image/png,image/webp,image/gif"
+  >
+
   <div class="actions">
-    <button class="btn btn-primary" id="openAddBtn" type="button">+ Начислить</button>
-    <button class="btn btn-secondary" id="openSpendBtn" type="button">− Списать</button>
+    <button class="btn btn-primary" id="openAddBtn" type="button">
+      + Начислить
+    </button>
+    <button class="btn btn-secondary" id="openSpendBtn" type="button">
+      − Списать
+    </button>
   </div>
 
   <section class="panel">
@@ -392,12 +418,26 @@
 
     <div class="field">
       <label for="txAmount">Количество билетиков</label>
-      <input id="txAmount" type="number" min="1" max="1000000000" step="1" value="1" required>
+      <input
+        id="txAmount"
+        type="number"
+        min="1"
+        max="1000000000"
+        step="1"
+        value="1"
+        required
+      >
     </div>
 
     <div class="field">
       <label for="txReason">Причина / желание</label>
-      <input id="txReason" type="text" maxlength="200" placeholder="Например: кофе" required>
+      <input
+        id="txReason"
+        type="text"
+        maxlength="200"
+        placeholder="Например: кофе"
+        required
+      >
     </div>
 
     <div class="field">
@@ -409,7 +449,7 @@
     </div>
 
     <div class="dialog-actions">
-      <button class="icon-btn" type="button" id="cancelTxBtn">Отмена</button>
+      <button class="photo-btn" type="button" id="cancelTxBtn">Отмена</button>
       <button class="btn btn-primary" id="saveTxBtn" type="submit">Сохранить</button>
     </div>
   </form>
@@ -418,459 +458,460 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script type="module">
-  "use strict";
+"use strict";
 
-  // ==========================================
-  // TELEGRAM
-  // ==========================================
+// ==========================================
+// TELEGRAM
+// ==========================================
 
-  const tg = window.Telegram?.WebApp || null;
+const tg = window.Telegram?.WebApp || null;
 
-  if (tg) {
-    tg.ready();
-    tg.expand();
-  }
+if (tg) {
+  tg.ready();
+  tg.expand();
+}
 
-  const tgUser = tg?.initDataUnsafe?.user || null;
+const tgUser = tg?.initDataUnsafe?.user || null;
 
-  const userId = tgUser?.id
-    ? String(tgUser.id)
-    : "demo-browser-user";
+const userId = tgUser?.id
+  ? String(tgUser.id)
+  : "demo-browser-user";
 
-  const displayName = tgUser
-    ? [
-        tgUser.first_name,
-        tgUser.last_name
-      ].filter(Boolean).join(" ") || tgUser.username || "TG User"
-    : "Браузер (демо)";
+const displayName = tgUser
+  ? tgUser.username
+    ? `@${tgUser.username}`
+    : [tgUser.first_name, tgUser.last_name]
+        .filter(Boolean)
+        .join(" ") || "Пользователь"
+  : "Демо-пользователь";
 
-  const STORAGE_KEY = `ticket_bank_tg_${userId}`;
+const STORAGE_KEY = `ticket_bank_tg_${userId}`;
 
-  // ==========================================
-  // FIREBASE CONFIG
-  // ==========================================
+// ==========================================
+// FIREBASE CONFIG
+// ==========================================
 
-  const firebaseConfig = {
-    apiKey: "AIzaSyCFleJjNRogZUhdC0gFxyeaKqE2D5I8AWc",
-    authDomain: "tickedbank-fb9d1.firebaseapp.com",
-    projectId: "tickedbank-fb9d1",
-    storageBucket: "tickedbank-fb9d1.firebasestorage.app",
-    messagingSenderId: "708817659747",
-    appId: "1:708817659747:web:7d766d8044c9b66aae1556",
-    measurementId: "G-7TM899BX2F"
-  };
+const firebaseConfig = {
+  apiKey: "AIzaSyCFleJjNRogZUhdC0gFxyeaKqE2D5I8AWc",
+  authDomain: "tickedbank-fb9d1.firebaseapp.com",
+  projectId: "tickedbank-fb9d1",
+  storageBucket: "tickedbank-fb9d1.firebasestorage.app",
+  messagingSenderId: "708817659747",
+  appId: "1:708817659747:web:7d766d8044c9b66aae1556",
+  measurementId: "G-7TM899BX2F"
+};
 
-  // ==========================================
-  // STATE
-  // ==========================================
+// ==========================================
+// STATE
+// ==========================================
 
-  function validTransaction(t) {
-    return t &&
-      (t.type === "in" || t.type === "out") &&
-      Number.isSafeInteger(t.amount) &&
-      t.amount > 0 &&
-      typeof t.reason === "string" &&
-      typeof t.date === "string";
-  }
+function validTransaction(t) {
+  return t &&
+    (t.type === "in" || t.type === "out") &&
+    Number.isSafeInteger(t.amount) &&
+    t.amount > 0 &&
+    typeof t.reason === "string" &&
+    typeof t.date === "string";
+}
 
-  function cleanData(data) {
-    const balance = Number.isSafeInteger(data?.balance)
+function cleanData(data) {
+  return {
+    balance: Number.isSafeInteger(data?.balance)
       ? Math.max(0, data.balance)
-      : 0;
+      : 0,
 
-    const txs = Array.isArray(data?.txs)
+    txs: Array.isArray(data?.txs)
       ? data.txs.filter(validTransaction).slice(0, 200)
-      : [];
+      : [],
 
-    return { balance, txs };
+    cardImageUrl:
+      typeof data?.cardImageUrl === "string"
+        ? data.cardImageUrl
+        : null
+  };
+}
+
+let state = {
+  balance: 0,
+  txs: [],
+  theme: "dark",
+  cardImageUrl: null,
+  cardImageData: null
+};
+
+try {
+  const saved = localStorage.getItem(STORAGE_KEY);
+
+  if (saved) {
+    const parsed = JSON.parse(saved);
+    const cleaned = cleanData(parsed);
+
+    state.balance = cleaned.balance;
+    state.txs = cleaned.txs;
+    state.cardImageUrl = cleaned.cardImageUrl;
+
+    if (
+      typeof parsed.cardImageData === "string" &&
+      parsed.cardImageData.startsWith("data:image/")
+    ) {
+      state.cardImageData = parsed.cardImageData;
+    }
+  }
+} catch (error) {
+  console.warn("Local storage error:", error);
+}
+
+let activeFilter = "all";
+let db = null;
+let userDocRef = null;
+let firestoreModules = null;
+let storageModules = null;
+let unsubscribeSnapshot = null;
+
+let dirty = false;
+let revision = 0;
+let savePromise = null;
+let uploadPromise = null;
+let pendingImage = false;
+let toastTimer = null;
+let connectionGeneration = 0;
+
+// ==========================================
+// DOM
+// ==========================================
+
+const $ = id => document.getElementById(id);
+
+const txDialog = $("txDialog");
+
+// ==========================================
+// LOCAL STORAGE
+// ==========================================
+
+function saveLocal() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (error) {
+    console.error("Local storage error:", error);
+    showToast("Не удалось сохранить локальные данные");
+  }
+}
+
+function markDirty() {
+  dirty = true;
+  revision++;
+  saveLocal();
+}
+
+// ==========================================
+// TOAST
+// ==========================================
+
+function showToast(message) {
+  const el = $("toast");
+
+  el.textContent = message;
+  el.classList.add("show");
+
+  clearTimeout(toastTimer);
+
+  toastTimer = setTimeout(() => {
+    el.classList.remove("show");
+  }, 2600);
+}
+
+// ==========================================
+// NUMBER
+// ==========================================
+
+function formatNumber(value) {
+  return new Intl.NumberFormat("ru-RU").format(value);
+}
+
+// ==========================================
+// CARD IMAGE RENDER
+// ==========================================
+
+function renderCardImage() {
+  const card = $("bankCard");
+  const image = $("cardImage");
+
+  const imageSource = state.cardImageData || state.cardImageUrl;
+
+  if (imageSource) {
+    image.src = imageSource;
+    card.classList.add("has-image");
+    $("removePhotoBtn").hidden = false;
+  } else {
+    image.removeAttribute("src");
+    card.classList.remove("has-image");
+    $("removePhotoBtn").hidden = true;
+  }
+}
+
+// ==========================================
+// RENDER
+// ==========================================
+
+function render() {
+  $("accountLabel").textContent = displayName;
+  $("balance").textContent = formatNumber(state.balance);
+
+  renderCardImage();
+
+  const list = $("txList");
+
+  const filtered = state.txs.filter(t =>
+    activeFilter === "all" || t.type === activeFilter
+  );
+
+  list.replaceChildren();
+
+  if (!filtered.length) {
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = "Операций пока нет";
+    list.appendChild(empty);
+    return;
   }
 
-  function initialState() {
-    return {
-      theme: tg?.colorScheme === "light" ? "light" : "dark",
-      balance: 0,
-      txs: []
-    };
+  filtered.forEach(t => {
+    const item = document.createElement("div");
+    item.className = "tx";
+
+    const info = document.createElement("div");
+    info.className = "tx-info";
+
+    const title = document.createElement("div");
+    title.className = "tx-title";
+    title.textContent = t.reason;
+
+    const meta = document.createElement("div");
+    meta.className = "tx-meta";
+    meta.textContent = t.date;
+
+    const amount = document.createElement("div");
+    amount.className =
+      `tx-amount ${t.type === "in" ? "pos" : "neg"}`;
+
+    amount.textContent =
+      `${t.type === "in" ? "+" : "−"}${formatNumber(t.amount)}`;
+
+    info.append(title, meta);
+    item.append(info, amount);
+    list.appendChild(item);
+  });
+}
+
+// ==========================================
+// FIREBASE INIT
+// ==========================================
+
+async function initFirebase() {
+  if (firestoreModules) return;
+
+  const [appModule, firestore, storage] = await Promise.all([
+    import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js"),
+    import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js"),
+    import("https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js")
+  ]);
+
+  const app = appModule.getApps().length
+    ? appModule.getApp()
+    : appModule.initializeApp(firebaseConfig);
+
+  db = firestore.getFirestore(app);
+
+  userDocRef = firestore.doc(
+    db,
+    "ticketUsers",
+    userId
+  );
+
+  firestoreModules = firestore;
+  storageModules = storage;
+
+  storageDb = storage.getStorage(app);
+}
+
+let storageDb = null;
+
+// ==========================================
+// FIRESTORE SAVE QUEUE
+// ==========================================
+
+async function pushToCloud() {
+  saveLocal();
+
+  if (!db || !userDocRef || !firestoreModules) {
+    return false;
   }
 
-  let state = initialState();
+  if (!navigator.onLine) {
+    return false;
+  }
+
+  if (savePromise) {
+    return savePromise;
+  }
+
+  savePromise = (async () => {
+    try {
+      while (dirty) {
+        const currentRevision = revision;
+
+        const payload = {
+          tgId: userId,
+          name: displayName,
+          username: tgUser?.username || "",
+          balance: state.balance,
+          txs: state.txs.slice(0, 200),
+          cardImageUrl: state.cardImageUrl,
+          updatedAt: Date.now()
+        };
+
+        await firestoreModules.setDoc(
+          userDocRef,
+          payload,
+          { merge: true }
+        );
+
+        if (revision === currentRevision) {
+          dirty = false;
+        }
+      }
+
+      return true;
+    } catch (error) {
+      console.error("Firestore save error:", error);
+      return false;
+    }
+  })();
 
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    return await savePromise;
+  } finally {
+    savePromise = null;
 
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      const cleaned = cleanData(parsed);
-
-      state.balance = cleaned.balance;
-      state.txs = cleaned.txs;
-
-      if (parsed.theme === "light" || parsed.theme === "dark") {
-        state.theme = parsed.theme;
-      }
-    }
-  } catch (error) {
-    console.warn("Local storage read error:", error);
-  }
-
-  let activeFilter = "all";
-
-  let db = null;
-  let userDocRef = null;
-  let firestoreModules = null;
-  let unsubscribeSnapshot = null;
-
-  let dirty = false;
-  let revision = 0;
-  let savePromise = null;
-  let cloudReady = false;
-  let toastTimer = null;
-
-  // ==========================================
-  // DOM
-  // ==========================================
-
-  const $ = id => document.getElementById(id);
-
-  const txDialog = $("txDialog");
-  const txForm = $("txForm");
-
-  // ==========================================
-  // LOCAL STORAGE
-  // ==========================================
-
-  function saveLocal() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (error) {
-      console.error("Local storage save error:", error);
+    if (dirty && navigator.onLine) {
+      queueMicrotask(() => pushToCloud());
     }
   }
+}
 
-  function markDirty() {
-    dirty = true;
-    revision++;
-    saveLocal();
-  }
+// ==========================================
+// IMAGE PROCESSING
+// ==========================================
 
-  // ==========================================
-  // UI
-  // ==========================================
+function processImage(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
 
-  function setSyncStatus(message, mode = "") {
-    const badge = $("syncBadge");
-
-    badge.textContent = message;
-    badge.className = `sync-badge ${mode}`;
-    badge.title = message;
-  }
-
-  function showToast(message) {
-    const el = $("toast");
-
-    el.textContent = message;
-    el.classList.add("show");
-
-    clearTimeout(toastTimer);
-
-    toastTimer = setTimeout(() => {
-      el.classList.remove("show");
-    }, 2400);
-  }
-
-  function formatNumber(value) {
-    return new Intl.NumberFormat("ru-RU").format(value);
-  }
-
-  function render() {
-    document.documentElement.setAttribute(
-      "data-theme",
-      state.theme
+    reader.onerror = () => reject(
+      new Error("Не удалось прочитать изображение")
     );
 
-    $("userIdBadge").textContent = `ID: ${userId}`;
-    $("userName").textContent = displayName;
-    $("balance").textContent = formatNumber(state.balance);
+    reader.onload = () => {
+      const image = new Image();
 
-    const list = $("txList");
+      image.onerror = () => reject(
+        new Error("Неподдерживаемое изображение")
+      );
 
-    const filtered = state.txs.filter(t =>
-      activeFilter === "all" || t.type === activeFilter
-    );
+      image.onload = () => {
+        const maxSide = 1400;
 
-    if (!filtered.length) {
-      list.innerHTML = '<div class="empty">Операций пока нет</div>';
-      return;
-    }
-
-    list.replaceChildren();
-
-    filtered.forEach(t => {
-      const item = document.createElement("div");
-      item.className = "tx";
-
-      const info = document.createElement("div");
-      info.className = "tx-info";
-
-      const title = document.createElement("div");
-      title.className = "tx-title";
-      title.textContent = t.reason;
-
-      const meta = document.createElement("div");
-      meta.className = "tx-meta";
-      meta.textContent = t.date;
-
-      const amount = document.createElement("div");
-      amount.className = `tx-amount ${t.type === "in" ? "pos" : "neg"}`;
-      amount.textContent =
-        `${t.type === "in" ? "+" : "−"}${formatNumber(t.amount)}`;
-
-      info.append(title, meta);
-      item.append(info, amount);
-      list.appendChild(item);
-    });
-  }
-
-  // ==========================================
-  // FIREBASE SDK
-  // ==========================================
-
-  async function initFirebase() {
-    if (firestoreModules) return firestoreModules;
-
-    const [appModule, firestore] = await Promise.all([
-      import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js"),
-      import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js")
-    ]);
-
-    const apps = appModule.getApps();
-
-    const app = apps.length
-      ? appModule.getApp()
-      : appModule.initializeApp(firebaseConfig);
-
-    let firestoreDb;
-
-    try {
-      firestoreDb = firestore.initializeFirestore(app, {
-        experimentalForceLongPolling: true
-      });
-    } catch (error) {
-      firestoreDb = firestore.getFirestore(app);
-    }
-
-    db = firestoreDb;
-
-    userDocRef = firestore.doc(
-      db,
-      "ticketUsers",
-      userId
-    );
-
-    firestoreModules = firestore;
-
-    return firestore;
-  }
-
-  // ==========================================
-  // CLOUD SAVE QUEUE
-  // ==========================================
-
-  async function pushToCloud() {
-    saveLocal();
-
-    if (!db || !userDocRef || !firestoreModules) {
-      setSyncStatus("Локально", "offline");
-      return false;
-    }
-
-    if (!navigator.onLine) {
-      setSyncStatus("Офлайн · локально", "offline");
-      return false;
-    }
-
-    if (savePromise) {
-      return savePromise;
-    }
-
-    savePromise = (async () => {
-      let success = true;
-
-      try {
-        while (dirty) {
-          const currentRevision = revision;
-
-          const payload = {
-            tgId: userId,
-            name: displayName,
-            username: tgUser?.username || "",
-            balance: state.balance,
-            txs: state.txs.slice(0, 200),
-            updatedAt: Date.now()
-          };
-
-          setSyncStatus("Синхронизация...");
-
-          await firestoreModules.setDoc(
-            userDocRef,
-            payload,
-            { merge: true }
-          );
-
-          if (revision === currentRevision) {
-            dirty = false;
-          }
-        }
-
-        setSyncStatus("Облако ✓", "online");
-
-      } catch (error) {
-        success = false;
-
-        console.error("Cloud save error:", error);
-
-        setSyncStatus(
-          `Локально (${error?.code || "save-error"})`,
-          "offline"
+        const scale = Math.min(
+          1,
+          maxSide / Math.max(image.width, image.height)
         );
-      }
 
-      return success;
-    })();
+        const width = Math.max(1, Math.round(image.width * scale));
+        const height = Math.max(1, Math.round(image.height * scale));
 
-    try {
-      return await savePromise;
-    } finally {
-      savePromise = null;
+        const canvas = document.createElement("canvas");
 
-      // If an edit happened during the save, run another save.
-      if (dirty && navigator.onLine) {
-        queueMicrotask(() => pushToCloud());
-      }
-    }
-  }
+        canvas.width = width;
+        canvas.height = height;
 
-  // ==========================================
-  // FIREBASE LISTENER
-  // ==========================================
+        const context = canvas.getContext("2d");
 
-  async function connectFirestore() {
-    if (!navigator.onLine) {
-      setSyncStatus("Офлайн · локально", "offline");
-      return;
-    }
-
-    try {
-      if (unsubscribeSnapshot) {
-        unsubscribeSnapshot();
-        unsubscribeSnapshot = null;
-      }
-
-      cloudReady = false;
-      setSyncStatus("Подключение...");
-
-      const firestore = await initFirebase();
-
-      unsubscribeSnapshot = firestore.onSnapshot(
-        userDocRef,
-
-        { includeMetadataChanges: true },
-
-        async snapshot => {
-          if (!snapshot.exists()) {
-            cloudReady = true;
-
-            if (dirty) {
-              await pushToCloud();
-            } else {
-              markDirty();
-              await pushToCloud();
-            }
-
-            return;
-          }
-
-          const data = snapshot.data();
-
-          if (snapshot.metadata.fromCache) {
-            if (!navigator.onLine) {
-              setSyncStatus("Офлайн · кэш", "offline");
-            }
-            return;
-          }
-
-          cloudReady = true;
-
-          // Never overwrite local changes that have not been uploaded.
-          if (!dirty && !savePromise) {
-            const cleaned = cleanData(data);
-
-            state.balance = cleaned.balance;
-            state.txs = cleaned.txs;
-
-            saveLocal();
-            render();
-          }
-
-          setSyncStatus("Облако ✓", "online");
-        },
-
-        error => {
-          console.error("Snapshot error:", error);
-
-          setSyncStatus(
-            `Локально (${error?.code || "listener-error"})`,
-            "offline"
-          );
+        if (!context) {
+          reject(new Error("Не удалось обработать изображение"));
+          return;
         }
-      );
 
-    } catch (error) {
-      console.error("Firebase connection error:", error);
+        context.drawImage(image, 0, 0, width, height);
 
-      setSyncStatus(
-        `Локально (${error?.code || "firebase-error"})`,
-        "offline"
-      );
-    }
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+
+        fetch(dataUrl)
+          .then(response => response.blob())
+          .then(blob => resolve({ dataUrl, blob }))
+          .catch(reject);
+      };
+
+      image.src = reader.result;
+    };
+
+    reader.readAsDataURL(file);
+  });
+}
+
+// ==========================================
+// IMAGE UPLOAD
+// ==========================================
+
+async function uploadCardImage(blob) {
+  if (!navigator.onLine) {
+    return false;
   }
 
-  // ==========================================
-  // TRANSACTION MODAL
-  // ==========================================
+  await initFirebase();
 
-  function openTransaction(type) {
-    $("txDialogTitle").textContent =
-      type === "in"
-        ? "Начислить билетики"
-        : "Списать билетики";
+  const path = `ticketCards/${userId}/card.jpg`;
 
-    $("txType").value = type;
-    $("txAmount").value = "1";
-    $("txReason").value = "";
+  const imageRef = storageModules.ref(storageDb, path);
 
-    txDialog.showModal();
+  await storageModules.uploadBytes(
+    imageRef,
+    blob,
+    { contentType: "image/jpeg" }
+  );
+
+  return await storageModules.getDownloadURL(imageRef);
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [header, content] = dataUrl.split(",");
+  const mime = header.match(/:(.*?);/)[1];
+
+  const binary = atob(content);
+  const bytes = new Uint8Array(binary.length);
+
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
   }
 
-  $("openAddBtn").addEventListener("click", () => {
-    openTransaction("in");
-  });
+  return new Blob([bytes], { type: mime });
+}
 
-  $("openSpendBtn").addEventListener("click", () => {
-    openTransaction("out");
-  });
+async function syncPendingImage() {
+  if (!pendingImage || !state.cardImageData || !navigator.onLine) {
+    return false;
+  }
 
-  $("cancelTxBtn").addEventListener("click", () => {
-    txDialog.close();
-  });
+  if (uploadPromise) {
+    return uploadPromise;
+  }
 
-  // ==========================================
-  // CREATE TRANSACTION
-  // ==========================================
+  uploadPromise = (async () => {
+    try {
+      const dataAtStart = state.cardImageData;
+      const blob = dataUrlToBlob(dataAtStart);
 
-  txForm.addEventListener("submit", async event => {
-    event.preventDefault();
+      const url = await uploadCardImage(blob);
 
-    const amountInput = $("txAmount");
-    const reasonInput = $("txReason");
+      state.cardImageUrl = url;
 
+      // Keep local preview, but only cl
