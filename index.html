@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>TICKET BANK</title>
-  <!-- Официальный скрипт Telegram Web App -->
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     :root {
@@ -67,6 +66,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
 
     .brand {
@@ -82,6 +82,10 @@
       background: var(--surface);
       border: 1px solid var(--border);
       color: var(--muted);
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .sync-badge.online { color: var(--positive); }
@@ -336,10 +340,6 @@
   <div class="toast" id="toast"></div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-
-    // Инициализация Telegram Web App
     const tg = window.Telegram?.WebApp;
     let tgUser = null;
     if (tg) {
@@ -352,21 +352,6 @@
     const displayName = tgUser
       ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") || tgUser.username || "TG User"
       : "Браузер (демо)";
-
-    // Твой конфиг Firebase
-    const firebaseConfig = {
-      apiKey: "AIzaSyCFleJjNRogZUhdC0gFxyeaKqE2D5I8AWc",
-      authDomain: "tickedbank-fb9d1.firebaseapp.com",
-      projectId: "tickedbank-fb9d1",
-      storageBucket: "tickedbank-fb9d1.firebasestorage.app",
-      messagingSenderId: "708817659747",
-      appId: "1:708817659747:web:7d766d8044c9b66aae1556",
-      measurementId: "G-7TM899BX2F"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
-    const userDocRef = doc(db, "ticketUsers", userId);
 
     const STORAGE_KEY = `ticket_bank_tg_${userId}`;
     let state = {
@@ -381,6 +366,9 @@
     } catch {}
 
     let activeFilter = "all";
+    let db = null;
+    let userDocRef = null;
+    let setDocFn = null;
 
     function saveLocal() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -388,8 +376,10 @@
 
     function setSyncStatus(text, mode = "") {
       const el = document.getElementById("syncBadge");
+      if (!el) return;
       el.textContent = text;
       el.className = `sync-badge ${mode}`;
+      el.title = text;
     }
 
     function showToast(text) {
@@ -397,7 +387,7 @@
       el.textContent = text;
       el.classList.add("show");
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.remove("show"), 2200);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2400);
     }
 
     function escapeHtml(str) {
@@ -435,9 +425,13 @@
 
     async function pushToCloud() {
       saveLocal();
+      if (!db || !userDocRef || !setDocFn) {
+        setSyncStatus("Локально", "offline");
+        return;
+      }
       try {
         setSyncStatus("Синхронизация...", "");
-        await setDoc(userDocRef, {
+        await setDocFn(userDocRef, {
           tgId: userId,
           name: displayName,
           username: tgUser?.username || "",
@@ -448,28 +442,75 @@
         setSyncStatus("Облако ✓", "online");
       } catch (err) {
         console.error(err);
-        setSyncStatus("Ошибка сети", "offline");
+        setSyncStatus(`FB: ${err?.code || "save-err"}`, "offline");
         showToast("Не удалось сохранить в облако");
       }
     }
 
-    // Автоматическая подписка на аккаунт пользователя по его TG ID
-    onSnapshot(userDocRef, (snap) => {
-      if (snap.exists()) {
-        const data = snap.data();
-        state.balance = typeof data.balance === "number" ? data.balance : state.balance;
-        state.txs = Array.isArray(data.txs) ? data.txs : state.txs;
-        saveLocal();
-        render();
-        setSyncStatus("Облако ✓", "online");
-      } else {
-        // Первый вход пользователя — создаём документ в Firestore
-        pushToCloud();
-      }
-    }, (err) => {
-      console.error(err);
-      setSyncStatus("Офлайн", "offline");
+    window.addEventListener("error", (e) => {
+      setSyncStatus(`ERR: ${e.message || "script"}`, "offline");
     });
+
+    window.addEventListener("unhandledrejection", (e) => {
+      const reason = e.reason?.code || e.reason?.message || "promise";
+      setSyncStatus(`FB: ${reason}`, "offline");
+    });
+
+    const connectTimeout = setTimeout(() => {
+      const badge = document.getElementById("syncBadge");
+      if (badge && badge.textContent === "Подключение...") {
+        setSyncStatus("Таймаут (локально)", "offline");
+        render();
+      }
+    }, 6000);
+
+    render();
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCFleJjNRogZUhdC0gFxyeaKqE2D5I8AWc",
+      authDomain: "tickedbank-fb9d1.firebaseapp.com",
+      projectId: "tickedbank-fb9d1",
+      storageBucket: "tickedbank-fb9d1.firebasestorage.app",
+      messagingSenderId: "708817659747",
+      appId: "1:708817659747:web:7d766d8044c9b66aae1556",
+      measurementId: "G-7TM899BX2F"
+    };
+
+    try {
+      const [{ initializeApp }, { getFirestore, doc, setDoc, onSnapshot }] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js"),
+        import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js")
+      ]);
+
+      const app = initializeApp(firebaseConfig);
+      db = getFirestore(app);
+      setDocFn = setDoc;
+      userDocRef = doc(db, "ticketUsers", userId);
+
+      onSnapshot(userDocRef, (snap) => {
+        clearTimeout(connectTimeout);
+        if (snap.exists()) {
+          const data = snap.data();
+          state.balance = typeof data.balance === "number" ? data.balance : state.balance;
+          state.txs = Array.isArray(data.txs) ? data.txs : state.txs;
+          saveLocal();
+          render();
+          setSyncStatus("Облако ✓", "online");
+        } else {
+          pushToCloud();
+        }
+      }, (err) => {
+        clearTimeout(connectTimeout);
+        console.error(err);
+        setSyncStatus(`FB: ${err?.code || "err"}`, "offline");
+        render();
+      });
+    } catch (err) {
+      clearTimeout(connectTimeout);
+      console.error(err);
+      setSyncStatus(`SDK: ${err?.code || "load-err"}`, "offline");
+      render();
+    }
 
     const txDialog = document.getElementById("txDialog");
 
@@ -514,7 +555,7 @@
       render();
       txDialog.close();
       await pushToCloud();
-      showToast("Сохранено в облако");
+      showToast("Сохранено");
     });
 
     document.querySelectorAll(".chip").forEach(btn => {
@@ -531,8 +572,6 @@
       saveLocal();
       render();
     });
-
-    render();
   </script>
 </body>
 </html>
