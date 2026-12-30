@@ -171,7 +171,7 @@
       gap: 12px;
     }
 
-    .filters { display: flex; gap: 6px; }
+    .filters { display: flex; gap: 6px; flex-wrap: wrap; }
 
     .chip {
       border: 1px solid var(--border);
@@ -262,6 +262,7 @@
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.2s, transform 0.2s;
+      z-index: 50;
     }
 
     .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
@@ -272,9 +273,10 @@
     <header class="topbar">
       <div class="brand-wrap">
         <div class="brand">TICKET BANK</div>
-        <span class="sync-badge" id="syncBadge">Подключение...</span>
+        <span class="sync-badge" id="syncBadge">Локально · подключение...</span>
       </div>
       <div style="display:flex; gap:8px;">
+        <button class="icon-btn" id="retrySyncBtn" type="button" title="Повторить синхронизацию">↻</button>
         <button class="icon-btn" id="themeBtn" type="button">Тема</button>
       </div>
     </header>
@@ -313,7 +315,7 @@
   </main>
 
   <dialog id="txDialog">
-    <form method="dialog" id="txForm">
+    <form id="txForm">
       <h3 id="txDialogTitle" style="margin-top:0;">Операция</h3>
       <div class="field">
         <label for="txAmount">Количество билетиков</label>
@@ -362,16 +364,28 @@
 
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) state = { ...state, ...JSON.parse(saved) };
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        state = {
+          theme: parsed.theme === "light" || parsed.theme === "dark" ? parsed.theme : state.theme,
+          balance: typeof parsed.balance === "number" ? parsed.balance : 0,
+          txs: Array.isArray(parsed.txs) ? parsed.txs : []
+        };
+      }
     } catch {}
 
     let activeFilter = "all";
     let db = null;
     let userDocRef = null;
     let setDocFn = null;
+    let unsubscribeSnapshot = null;
+    let isSaving = false;
+    let pendingCloudSave = false;
 
     function saveLocal() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {}
     }
 
     function setSyncStatus(text, mode = "") {
@@ -386,6 +400,241 @@
       const el = document.getElementById("toast");
       el.textContent = text;
       el.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[m]));
+    }
+
+    function render() {
+      document.documentElement.setAttribute("data-theme", state.theme);
+      document.getElementById("userIdBadge").textContent = `ID: ${userId}`;
+      document.getElementById("userName").textContent = displayName;
+      document.getElementById("balance").textContent = state.balance;
+
+      const list = document.getElementById("txList");
+      const filtered = state.txs.filter(t => activeFilter === "all" || t.type === activeFilter);
+
+      if (!filtered.length) {
+        list.innerHTML = `<div class="tx-meta">Операций пока нет</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(t => `
+        <div class="tx">
+          <div>
+            <div class="tx-title">${escapeHtml(t.reason)}</div>
+            <div class="tx-meta">${escapeHtml(t.date)}</div>
+          </div>
+          <div class="tx-amount ${t.type === "in" ? "pos" : "neg"}">
+            ${t.type === "in" ? "+" : "−"}${t.amount}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function pushToCloud() {
+      saveLocal();
+      if (!db || !userDocRef || !setDocFn) {
+        setSyncStatus("Локально", "offline");
+        return false;
+      }
+      if (isSaving) {
+        pendingCloudSave = true;
+        return false;
+      }
+      isSaving = true;
+      try {
+        setSyncStatus("Синхронизация...", "");
+        await setDocFn(userDocRef, {
+          tgId: userId,
+          name: displayName,
+          username: tgUser?.username || "",
+          balance: state.balance,
+          txs: state.txs.slice(0, 200),
+          updatedAt: Date.now()
+        }, { merge: true });
+        setSyncStatus("Облако ✓", "online");
+        return true;
+      } catch (err) {
+        console.error("Firestore save error:", err);
+        setSyncStatus(`Локально (${err?.code || "save-err"})`, "offline");
+        showToast("Сохранено локально, облако недоступно");
+        return false;
+      } finally {
+        isSaving = false;
+        if (pendingCloudSave) {
+          pendingCloudSave = false;
+          pushToCloud();
+        }
+      }
+    }
+
+    window.addEventListener("error", (e) => {
+      console.error(e);
+      setSyncStatus(`Ошибка: ${e.message || "script"}`, "offline");
+    });
+
+    window.addEventListener("unhandledrejection", (e) => {
+      console.error(e);
+      const reason = e.reason?.code || e.reason?.message || "promise";
+      setSyncStatus(`Облако: ${reason}`, "offline");
+    });
+
+    window.addEventListener("online", () => {
+      if (userDocRef) connectFirestore();
+    });
+
+    window.addEventListener("offline", () => {
+      setSyncStatus("Офлайн (локально)", "offline");
+    });
+
+    render();
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCFleJjNRogZUhdC0gFxyeaKqE2D5I8AWc",
+      authDomain: "tickedbank-fb9d1.firebaseapp.com",
+      projectId: "tickedbank-fb9d1",
+      storageBucket: "tickedbank-fb9d1.firebasestorage.app",
+      messagingSenderId: "708817659747",
+      appId: "1:708817659747:web:7d766d8044c9b66aae1556",
+      measurementId: "G-7TM899BX2F"
+    };
+
+    let firestoreModules = null;
+
+    async function initFirebaseSdk() {
+      if (firestoreModules) return firestoreModules;
+      const [{ initializeApp }, firestore] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js"),
+        import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js")
+      ]);
+      const app = initializeApp(firebaseConfig);
+      db = firestore.initializeFirestore(app, {
+        experimentalForceLongPolling: true,
+        useFetchStreams: false
+      });
+      setDocFn = firestore.setDoc;
+      userDocRef = firestore.doc(db, "ticketUsers", userId);
+      firestoreModules = firestore;
+      return firestore;
+    }
+
+    async function connectFirestore() {
+      try {
+        if (unsubscribeSnapshot) {
+          unsubscribeSnapshot();
+          unsubscribeSnapshot = null;
+        }
+        setSyncStatus("Подключение...", "");
+        const { onSnapshot } = await initFirebaseSdk();
+
+        unsubscribeSnapshot = onSnapshot(
+          userDocRef,
+          { includeMetadataChanges: true },
+          (snap) => {
+            if (snap.metadata.fromCache && !navigator.onLine) {
+              setSyncStatus("Офлайн (кэш)", "offline");
+              return;
+            }
+            if (snap.exists()) {
+              const data = snap.data();
+              if (!isSaving && !pendingCloudSave) {
+                state.balance = typeof data.balance === "number" ? data.balance : state.balance;
+                state.txs = Array.isArray(data.txs) ? data.txs : state.txs;
+                saveLocal();
+                render();
+              }
+              setSyncStatus(snap.metadata.fromCache ? "Локально · ждём сеть" : "Облако ✓", snap.metadata.fromCache ? "" : "online");
+            } else if (!snap.metadata.fromCache) {
+              pushToCloud();
+            }
+          },
+          (err) => {
+            console.error("Firestore snapshot error:", err);
+            setSyncStatus(`Локально (${err?.code || "err"})`, "offline");
+          }
+        );
+      } catch (err) {
+        console.error("Firebase init error:", err);
+        setSyncStatus(`Локально (${err?.code || "sdk-err"})`, "offline");
+      }
+    }
+
+    connectFirestore();
+
+    document.getElementById("retrySyncBtn").addEventListener("click", () => {
+      connectFirestore();
+      showToast("Пробую подключиться...");
+    });
+
+    const txDialog = document.getElementById("txDialog");
+
+    document.getElementById("openAddBtn").addEventListener("click", () => {
+      document.getElementById("txDialogTitle").textContent = "Начислить билетики";
+      document.getElementById("txType").value = "in";
+      document.getElementById("txAmount").value = "1";
+      document.getElementById("txReason").value = "";
+      txDialog.showModal();
+    });
+
+    document.getElementById("openSpendBtn").addEventListener("click", () => {
+      document.getElementById("txDialogTitle").textContent = "Списать билетики";
+      document.getElementById("txType").value = "out";
+      document.getElementById("txAmount").value = "1";
+      document.getElementById("txReason").value = "";
+      txDialog.showModal();
+    });
+
+    document.getElementById("cancelTxBtn").addEventListener("click", () => txDialog.close());
+
+    document.getElementById("txForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const amount = Math.max(1, parseInt(document.getElementById("txAmount").value, 10) || 1);
+      const reason = document.getElementById("txReason").value.trim() || "Без описания";
+      const type = document.getElementById("txType").value;
+
+      if (type === "out" && state.balance < amount) {
+        showToast("Не хватает билетиков");
+        return;
+      }
+
+      state.balance += type === "in" ? amount : -amount;
+      state.txs.unshift({
+        id: Date.now(),
+        type,
+        amount,
+        reason,
+        date: new Date().toLocaleString("ru-RU")
+      });
+
+      render();
+      txDialog.close();
+      await pushToCloud();
+      showToast("Сохранено");
+    });
+
+    document.querySelectorAll(".chip").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".chip").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeFilter = btn.dataset.filter;
+        render();
+      });
+    });
+
+    document.getElementById("themeBtn").addEventListener("click", () => {
+      state.theme = state.theme === "dark" ? "light" : "dark";
+      saveLocal();
+      render();
+    });
+  </script>
+</body>
+</html>d("show");
       clearTimeout(showToast._t);
       showToast._t = setTimeout(() => el.classList.remove("show"), 2400);
     }
